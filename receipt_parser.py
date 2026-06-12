@@ -1,7 +1,9 @@
 '''Parse transaction receipt JSON and print gas used and log counts.'''
 from __future__ import annotations
 
+import argparse
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -111,3 +113,41 @@ def read_receipts(path: str) -> list[ReceiptSummary]:
     text = Path(path).read_text(encoding='utf-8')
     data = json.loads(text)
     return [summarize(item) for item in extract_receipts(data)]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    '''Create the command line parser.'''
+    parser = argparse.ArgumentParser(
+        prog='receipt',
+        description='Parse transaction receipts and print gas used and log counts.',
+    )
+    parser.add_argument('path', help='receipt JSON file to read')
+    parser.add_argument(
+        '--failed-only',
+        action='store_true',
+        help='print only receipts with a failed status',
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    '''Run the CLI and return an exit code.'''
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        summaries = read_receipts(args.path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f'receipt: {exc}', file=sys.stderr)
+        return 1
+    if args.failed_only:
+        summaries = [item for item in summaries if item.status == 'failed']
+    if not summaries:
+        print('no receipts matched')
+        return 0
+    for item in summaries:
+        print(format_summary(item))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
